@@ -1,5 +1,9 @@
 import { AppError } from '../middleware/errorHandler';
-import { EmbeddingProvider, EmbeddingResult } from './embedding.provider';
+import {
+  EmbeddingProvider,
+  EmbeddingResult,
+  EmbedTextsOptions,
+} from './embedding.provider';
 
 interface OllamaEmbedResponse {
   model: string;
@@ -34,7 +38,10 @@ export class OllamaEmbeddingProvider implements EmbeddingProvider {
     return result.embeddings[0];
   }
 
-  public async embedTexts(texts: string[]): Promise<EmbeddingResult> {
+  public async embedTexts(
+    texts: string[],
+    options?: EmbedTextsOptions,
+  ): Promise<EmbeddingResult> {
     if (texts.length === 0) {
       return {
         embeddings: [],
@@ -52,6 +59,7 @@ export class OllamaEmbeddingProvider implements EmbeddingProvider {
       const batchResult = await this.embedBatch(batch);
       allEmbeddings.push(...batchResult.embeddings);
       totalPromptTokens += batchResult.promptTokens ?? 0;
+      await options?.onBatchComplete?.(batchResult.embeddings, i);
     }
 
     return {

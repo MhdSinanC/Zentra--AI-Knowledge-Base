@@ -1,5 +1,4 @@
 import path from 'path';
-import { pool } from '../db/pool';
 import { AppError } from '../middleware/errorHandler';
 import { getEmbeddingProvider } from '../providers/provider.factory';
 import * as chunkRepo from '../repositories/chunk.repository';
@@ -7,6 +6,8 @@ import * as documentRepo from '../repositories/document.repository';
 import { DocumentDetail, DocumentSummary } from '../types/document';
 import { chunkPages } from '../utils/chunker';
 import { computeFileHash, ExtractedPage, extractPdfPages } from '../utils/pdf';
+
+const activeIndexingDocs = new Set<string>();
 
 /**
  * Lists documents belonging to a workspace.
@@ -32,13 +33,20 @@ export async function getWorkspaceDocument(
 }
 
 /**
- * Chunks extracted pages, generates embeddings, and stores vectors atomically.
+ * Incrementally embeds and persists document chunks, resuming from any already-saved chunks.
  */
-async function indexDocumentPages(params: {
+export async function indexDocumentPages(params: {
   workspaceId: string;
   documentId: string;
   pages: ExtractedPage[];
 }): Promise<DocumentSummary> {
+  if (activeIndexingDocs.has(params.documentId)) {
+    const existing = await getWorkspaceDocument(params.workspaceId, params.documentId);
+    return existing;
+  }
+
+  activeIndexingDocs.add(params.documentId);
+
   try {
     const chunks = chunkPages(params.pages);
     if (chunks.length === 0) {
@@ -50,44 +58,90 @@ async function indexDocumentPages(params: {
     }
 
     const provider = getEmbeddingProvider();
-    const embedResult = await provider.embedTexts(
-      chunks.map((chunk) => chunk.content),
+
+    await chunkRepo.deleteChunksNotMatchingModel(
+      params.documentId,
+      provider.modelName,
     );
 
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
+    const alreadyIndexed = await chunkRepo.getIndexedChunkIndexes(
+      params.documentId,
+      provider.modelName,
+    );
 
-      await chunkRepo.replaceDocumentChunks(
+    const pendingChunks = chunks.filter(
+      (chunk) => !alreadyIndexed.has(chunk.chunkIndex),
+    );
+    const totalChunks = chunks.length;
+    let indexedCount = totalChunks - pendingChunks.length;
+
+    await documentRepo.updateDocumentProgress({
+      workspaceId: params.workspaceId,
+      documentId: params.documentId,
+      totalChunks,
+      indexedChunks: indexedCount,
+    });
+
+    if (pendingChunks.length > 0) {
+      await provider.embedTexts(
+        pendingChunks.map((chunk) => chunk.content),
         {
-          workspaceId: params.workspaceId,
-          documentId: params.documentId,
-          embeddingModel: embedResult.model,
-          chunks,
-          embeddings: embedResult.embeddings,
-        },
-        client,
-      );
+          onBatchComplete: async (batchVectors, startIndex) => {
+            const stillExists = await documentRepo.documentExists(
+              params.documentId,
+            );
+            if (!stillExists) {
+              throw new AppError(
+                404,
+                'DOCUMENT_DELETED',
+                'Document was deleted during indexing',
+              );
+            }
 
-      const updated = await documentRepo.updateDocumentStatus(
-        {
-          workspaceId: params.workspaceId,
-          documentId: params.documentId,
-          status: 'ready',
-          errorMessage: null,
-        },
-        client,
-      );
+            const batchChunks = pendingChunks.slice(
+              startIndex,
+              startIndex + batchVectors.length,
+            );
 
-      await client.query('COMMIT');
-      return updated!;
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
+            await chunkRepo.upsertChunkBatch({
+              workspaceId: params.workspaceId,
+              documentId: params.documentId,
+              embeddingModel: provider.modelName,
+              chunks: batchChunks,
+              embeddings: batchVectors,
+            });
+
+            indexedCount += batchChunks.length;
+            await documentRepo.updateDocumentProgress({
+              workspaceId: params.workspaceId,
+              documentId: params.documentId,
+              totalChunks,
+              indexedChunks: indexedCount,
+            });
+          },
+        },
+      );
     }
+
+    const updated = await documentRepo.updateDocumentStatus({
+      workspaceId: params.workspaceId,
+      documentId: params.documentId,
+      status: 'ready',
+      errorMessage: null,
+      totalChunks,
+      indexedChunks: totalChunks,
+    });
+
+    if (!updated) {
+      throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Document not found');
+    }
+
+    return updated;
   } catch (err) {
+    if (err instanceof AppError && err.code === 'DOCUMENT_DELETED') {
+      throw err;
+    }
+
     const message =
       err instanceof Error ? err.message : 'Document indexing failed';
     await documentRepo
@@ -99,17 +153,16 @@ async function indexDocumentPages(params: {
       })
       .catch(() => undefined);
     throw err;
+  } finally {
+    activeIndexingDocs.delete(params.documentId);
   }
 }
 
-/**
- * Validates, deduplicates, extracts text, chunks, embeds, and indexes a PDF.
- */
-export async function uploadWorkspaceDocument(params: {
+async function prepareUploadRecord(params: {
   workspaceId: string;
   userId: string;
   file?: Express.Multer.File;
-}): Promise<DocumentSummary> {
+}): Promise<{ created: DocumentSummary; pages: ExtractedPage[] }> {
   if (!params.file) {
     throw new AppError(400, 'FILE_REQUIRED', 'Please select a PDF file to upload');
   }
@@ -130,6 +183,14 @@ export async function uploadWorkspaceDocument(params: {
   }
 
   const extracted = await extractPdfPages(params.file.buffer);
+  const chunks = chunkPages(extracted.pages);
+  if (chunks.length === 0) {
+    throw new AppError(
+      422,
+      'EMPTY_PDF_TEXT',
+      'Document contains no indexable text chunks',
+    );
+  }
 
   let created: DocumentSummary;
   try {
@@ -140,6 +201,7 @@ export async function uploadWorkspaceDocument(params: {
       fileHash,
       fileSizeBytes: params.file.size,
       pageCount: extracted.pageCount,
+      totalChunks: chunks.length,
       status: 'processing',
       extractedPages: extracted.pages,
     });
@@ -159,34 +221,82 @@ export async function uploadWorkspaceDocument(params: {
     throw err;
   }
 
-  return indexDocumentPages({
-    workspaceId: params.workspaceId,
-    documentId: created.id,
-    pages: extracted.pages,
+  return { created, pages: extracted.pages };
+}
+
+function scheduleBackgroundIndexing(params: {
+  workspaceId: string;
+  documentId: string;
+  pages: ExtractedPage[];
+}): void {
+  setImmediate(() => {
+    indexDocumentPages(params).catch((err) => {
+      console.error(
+        `[documents] Background indexing failed for ${params.documentId}:`,
+        err instanceof Error ? err.message : err,
+      );
+    });
   });
 }
 
 /**
- * Re-runs chunking and embedding for an existing document (e.g., after a failed run).
+ * Starts PDF upload & asynchronous background indexing (returns immediately for HTTP 202).
  */
-export async function reindexWorkspaceDocument(
+export async function enqueueUploadWorkspaceDocument(params: {
+  workspaceId: string;
+  userId: string;
+  file?: Express.Multer.File;
+}): Promise<DocumentSummary> {
+  const { created, pages } = await prepareUploadRecord(params);
+  scheduleBackgroundIndexing({
+    workspaceId: params.workspaceId,
+    documentId: created.id,
+    pages,
+  });
+  return created;
+}
+
+/**
+ * Synchronous upload + indexing helper (used by evaluation and automated scripts).
+ */
+export async function uploadWorkspaceDocument(params: {
+  workspaceId: string;
+  userId: string;
+  file?: Express.Multer.File;
+}): Promise<DocumentSummary> {
+  const { created, pages } = await prepareUploadRecord(params);
+  return indexDocumentPages({
+    workspaceId: params.workspaceId,
+    documentId: created.id,
+    pages,
+  });
+}
+
+/**
+ * Resumes or re-runs background indexing for an existing document (returns immediately for HTTP 202).
+ */
+export async function enqueueReindexWorkspaceDocument(
   workspaceId: string,
   documentId: string,
 ): Promise<DocumentSummary> {
   const doc = await getWorkspaceDocument(workspaceId, documentId);
+  const chunks = chunkPages(doc.extractedPages);
 
-  await documentRepo.updateDocumentStatus({
+  const updated = await documentRepo.updateDocumentStatus({
     workspaceId,
     documentId: doc.id,
     status: 'processing',
     errorMessage: null,
+    totalChunks: chunks.length,
   });
 
-  return indexDocumentPages({
+  scheduleBackgroundIndexing({
     workspaceId,
     documentId: doc.id,
     pages: doc.extractedPages,
   });
+
+  return updated ?? doc;
 }
 
 /**

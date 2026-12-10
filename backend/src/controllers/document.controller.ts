@@ -40,6 +40,7 @@ export async function getDocument(
 
 /**
  * POST /api/workspaces/:workspaceId/documents
+ * Extracts PDF text immediately and starts chunk embedding in the background (202 Accepted).
  */
 export async function uploadDocument(
   req: Request,
@@ -47,12 +48,12 @@ export async function uploadDocument(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const document = await documentService.uploadWorkspaceDocument({
+    const document = await documentService.enqueueUploadWorkspaceDocument({
       workspaceId: req.workspaceMember!.workspaceId,
       userId: req.user!.id,
       file: req.file,
     });
-    res.status(201).json({ document });
+    res.status(202).json({ document });
   } catch (err) {
     next(err);
   }
@@ -60,6 +61,7 @@ export async function uploadDocument(
 
 /**
  * POST /api/workspaces/:workspaceId/documents/:documentId/reindex
+ * Resumes or restarts background chunk indexing (202 Accepted).
  */
 export async function reindexDocument(
   req: Request,
@@ -67,11 +69,11 @@ export async function reindexDocument(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const document = await documentService.reindexWorkspaceDocument(
+    const document = await documentService.enqueueReindexWorkspaceDocument(
       req.workspaceMember!.workspaceId,
       req.params.documentId as string,
     );
-    res.json({ document });
+    res.status(202).json({ document });
   } catch (err) {
     next(err);
   }

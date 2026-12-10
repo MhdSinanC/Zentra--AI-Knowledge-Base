@@ -11,6 +11,8 @@ interface DocumentRow {
   file_size_bytes: number;
   page_count: number | null;
   chunk_count: string | number;
+  total_chunks: number;
+  indexed_chunks: number;
   embedding_model: string | null;
   status: DocumentStatus;
   error_message: string | null;
@@ -31,6 +33,8 @@ function mapSummary(row: DocumentRow): DocumentSummary {
     fileSizeBytes: row.file_size_bytes,
     pageCount: row.page_count,
     chunkCount: Number(row.chunk_count ?? 0),
+    totalChunks: Number(row.total_chunks ?? 0),
+    indexedChunks: Number(row.indexed_chunks ?? 0),
     embeddingModel: row.embedding_model ?? null,
     status: row.status,
     errorMessage: row.error_message,
@@ -40,14 +44,15 @@ function mapSummary(row: DocumentRow): DocumentSummary {
 }
 
 /**
- * Lists all documents inside a workspace with their indexed chunk counts.
+ * Lists all documents inside a workspace with their indexed chunk counts and progress.
  */
 export async function listDocumentsByWorkspace(
   workspaceId: string,
 ): Promise<DocumentSummary[]> {
   const result = await pool.query<DocumentRow>(
     `SELECT d.id, d.workspace_id, d.uploaded_by, d.filename, d.file_size_bytes,
-            d.page_count, d.status, d.error_message, d.created_at, d.updated_at,
+            d.page_count, d.total_chunks, d.indexed_chunks,
+            d.status, d.error_message, d.created_at, d.updated_at,
             COUNT(dc.id)::int AS chunk_count,
             MAX(dc.embedding_model) AS embedding_model
      FROM documents d
@@ -86,7 +91,8 @@ export async function findDocumentById(
 ): Promise<DocumentDetail | null> {
   const result = await pool.query<DocumentDetailRow>(
     `SELECT d.id, d.workspace_id, d.uploaded_by, d.filename, d.file_size_bytes,
-            d.page_count, d.status, d.error_message, d.extracted_pages,
+            d.page_count, d.total_chunks, d.indexed_chunks,
+            d.status, d.error_message, d.extracted_pages,
             d.created_at, d.updated_at,
             COUNT(dc.id)::int AS chunk_count,
             MAX(dc.embedding_model) AS embedding_model
@@ -109,6 +115,17 @@ export async function findDocumentById(
 }
 
 /**
+ * Checks whether a document still exists (used by background jobs if user deletes mid-index).
+ */
+export async function documentExists(documentId: string): Promise<boolean> {
+  const result = await pool.query<{ id: string }>(
+    'SELECT id FROM documents WHERE id = $1',
+    [documentId],
+  );
+  return result.rows.length > 0;
+}
+
+/**
  * Inserts a newly uploaded document record into PostgreSQL.
  */
 export async function insertDocument(params: {
@@ -118,18 +135,21 @@ export async function insertDocument(params: {
   fileHash: string;
   fileSizeBytes: number;
   pageCount: number;
+  totalChunks: number;
   status: DocumentStatus;
   extractedPages: ExtractedPage[];
 }): Promise<DocumentSummary> {
   const result = await pool.query<DocumentRow>(
     `INSERT INTO documents (
        workspace_id, uploaded_by, filename, file_hash,
-       file_size_bytes, page_count, status, extracted_pages
+       file_size_bytes, page_count, total_chunks, indexed_chunks,
+       status, extracted_pages
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9::jsonb)
      RETURNING id, workspace_id, uploaded_by, filename, file_size_bytes,
-               page_count, 0::int AS chunk_count, NULL::text AS embedding_model, status, error_message,
-               created_at, updated_at`,
+               page_count, total_chunks, indexed_chunks,
+               0::int AS chunk_count, NULL::text AS embedding_model,
+               status, error_message, created_at, updated_at`,
     [
       params.workspaceId,
       params.uploadedBy,
@@ -137,12 +157,32 @@ export async function insertDocument(params: {
       params.fileHash,
       params.fileSizeBytes,
       params.pageCount,
+      params.totalChunks,
       params.status,
       JSON.stringify(params.extractedPages),
     ],
   );
 
   return mapSummary(result.rows[0]);
+}
+
+/**
+ * Updates chunk indexing progress for a processing document.
+ */
+export async function updateDocumentProgress(params: {
+  workspaceId: string;
+  documentId: string;
+  totalChunks: number;
+  indexedChunks: number;
+}): Promise<void> {
+  await pool.query(
+    `UPDATE documents
+     SET total_chunks = $3,
+         indexed_chunks = $4,
+         updated_at = NOW()
+     WHERE id = $1 AND workspace_id = $2`,
+    [params.documentId, params.workspaceId, params.totalChunks, params.indexedChunks],
+  );
 }
 
 /**
@@ -154,6 +194,8 @@ export async function updateDocumentStatus(
     documentId: string;
     status: DocumentStatus;
     errorMessage?: string | null;
+    totalChunks?: number;
+    indexedChunks?: number;
   },
   client?: PoolClient,
 ): Promise<DocumentSummary | null> {
@@ -162,10 +204,12 @@ export async function updateDocumentStatus(
     `UPDATE documents d
      SET status = $3,
          error_message = $4,
+         total_chunks = COALESCE($5, d.total_chunks),
+         indexed_chunks = COALESCE($6, d.indexed_chunks),
          updated_at = NOW()
      WHERE d.id = $1 AND d.workspace_id = $2
      RETURNING d.id, d.workspace_id, d.uploaded_by, d.filename, d.file_size_bytes,
-               d.page_count,
+               d.page_count, d.total_chunks, d.indexed_chunks,
                (SELECT COUNT(*)::int FROM document_chunks dc WHERE dc.document_id = d.id) AS chunk_count,
                (SELECT MAX(dc.embedding_model) FROM document_chunks dc WHERE dc.document_id = d.id) AS embedding_model,
                d.status, d.error_message, d.created_at, d.updated_at`,
@@ -174,6 +218,8 @@ export async function updateDocumentStatus(
       params.workspaceId,
       params.status,
       params.errorMessage ?? null,
+      params.totalChunks ?? null,
+      params.indexedChunks ?? null,
     ],
   );
 

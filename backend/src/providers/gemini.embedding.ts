@@ -1,5 +1,9 @@
 import { AppError } from '../middleware/errorHandler';
-import { EmbeddingProvider, EmbeddingResult } from './embedding.provider';
+import {
+  EmbeddingProvider,
+  EmbeddingResult,
+  EmbedTextsOptions,
+} from './embedding.provider';
 import { postGeminiJson } from './gemini.client';
 
 interface GeminiBatchEmbedResponse {
@@ -55,13 +59,17 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
     return result.embeddings[0];
   }
 
-  public async embedTexts(texts: string[]): Promise<EmbeddingResult> {
-    return this.embedWithTaskType(texts, 'RETRIEVAL_DOCUMENT');
+  public async embedTexts(
+    texts: string[],
+    options?: EmbedTextsOptions,
+  ): Promise<EmbeddingResult> {
+    return this.embedWithTaskType(texts, 'RETRIEVAL_DOCUMENT', options);
   }
 
   private async embedWithTaskType(
     texts: string[],
     taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY',
+    options?: EmbedTextsOptions,
   ): Promise<EmbeddingResult> {
     if (texts.length === 0) {
       return {
@@ -105,6 +113,7 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
         );
       }
 
+      const batchVectors: number[][] = [];
       for (const item of data.embeddings) {
         const values = item.values;
         if (
@@ -117,8 +126,12 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
             `Expected ${this.expectedDimensions}-dim embedding from "${this.modelName}", got ${Array.isArray(values) ? values.length : 'invalid'}`,
           );
         }
-        allEmbeddings.push(normalizeUnitVector(values));
+        const normalized = normalizeUnitVector(values);
+        batchVectors.push(normalized);
+        allEmbeddings.push(normalized);
       }
+
+      await options?.onBatchComplete?.(batchVectors, i);
     }
 
     return {

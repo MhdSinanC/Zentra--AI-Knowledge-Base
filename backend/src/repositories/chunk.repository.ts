@@ -37,9 +37,9 @@ export function toPgVectorLiteral(vector: number[]): string {
 const INSERT_BATCH_SIZE = 100;
 
 /**
- * Replaces all chunks and embeddings for a document inside an active transaction.
+ * Upserts a batch of embedded chunks for a document so progress persists incrementally.
  */
-export async function replaceDocumentChunks(
+export async function upsertChunkBatch(
   params: {
     workspaceId: string;
     documentId: string;
@@ -47,15 +47,16 @@ export async function replaceDocumentChunks(
     chunks: TextChunk[];
     embeddings: number[][];
   },
-  client: PoolClient,
+  client?: PoolClient,
 ): Promise<void> {
   if (params.chunks.length !== params.embeddings.length) {
     throw new Error('Chunks count does not match embeddings count');
   }
+  if (params.chunks.length === 0) {
+    return;
+  }
 
-  await client.query('DELETE FROM document_chunks WHERE document_id = $1', [
-    params.documentId,
-  ]);
+  const db = client ?? pool;
 
   for (let offset = 0; offset < params.chunks.length; offset += INSERT_BATCH_SIZE) {
     const batchChunks = params.chunks.slice(offset, offset + INSERT_BATCH_SIZE);
@@ -83,15 +84,56 @@ export async function replaceDocumentChunks(
       );
     }
 
-    await client.query(
+    await db.query(
       `INSERT INTO document_chunks (
          workspace_id, document_id, chunk_index, page_number,
          content, token_count, embedding_model, embedding
        )
-       VALUES ${placeholders.join(', ')}`,
+       VALUES ${placeholders.join(', ')}
+       ON CONFLICT (document_id, chunk_index)
+       DO UPDATE SET
+         workspace_id = EXCLUDED.workspace_id,
+         page_number = EXCLUDED.page_number,
+         content = EXCLUDED.content,
+         token_count = EXCLUDED.token_count,
+         embedding_model = EXCLUDED.embedding_model,
+         embedding = EXCLUDED.embedding`,
       values,
     );
   }
+}
+
+/**
+ * Returns chunk indexes already embedded for a document with the active model (for resume).
+ */
+export async function getIndexedChunkIndexes(
+  documentId: string,
+  embeddingModel: string,
+): Promise<Set<number>> {
+  const result = await pool.query<{ chunk_index: number }>(
+    `SELECT chunk_index
+     FROM document_chunks
+     WHERE document_id = $1
+       AND embedding_model = $2
+       AND embedding IS NOT NULL`,
+    [documentId, embeddingModel],
+  );
+  return new Set(result.rows.map((row) => row.chunk_index));
+}
+
+/**
+ * Removes chunks indexed by a different embedding model before re-indexing.
+ */
+export async function deleteChunksNotMatchingModel(
+  documentId: string,
+  embeddingModel: string,
+): Promise<void> {
+  await pool.query(
+    `DELETE FROM document_chunks
+     WHERE document_id = $1
+       AND (embedding_model IS DISTINCT FROM $2)`,
+    [documentId, embeddingModel],
+  );
 }
 
 /**

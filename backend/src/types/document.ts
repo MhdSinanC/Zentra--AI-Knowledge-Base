@@ -10,6 +10,8 @@ export interface DocumentSummary {
   fileSizeBytes: number;
   pageCount: number | null;
   chunkCount: number;
+  totalChunks: number;
+  indexedChunks: number;
   embeddingModel: string | null;
   status: DocumentStatus;
   errorMessage: string | null;

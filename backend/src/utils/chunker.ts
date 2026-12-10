@@ -12,8 +12,8 @@ export interface ChunkOptions {
   chunkOverlap?: number;
 }
 
-const DEFAULT_CHUNK_SIZE = 800;
-const DEFAULT_CHUNK_OVERLAP = 150;
+const DEFAULT_CHUNK_SIZE = 1100;
+const DEFAULT_CHUNK_OVERLAP = 180;
 
 /**
  * Rough token estimate (~4 characters per token for English text).

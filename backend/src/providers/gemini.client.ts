@@ -1,7 +1,7 @@
 import { AppError } from '../middleware/errorHandler';
 
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
-const MAX_RETRIES = 3;
+const MAX_RETRIES = 5;
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_RETRY_WAIT_MS = 75_000;
 
