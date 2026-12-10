@@ -1,4 +1,4 @@
-import type { DocumentSummary, SemanticSearchResult } from '../types/document';
+import type { DocumentSummary } from '../types/document';
 import { apiFetch } from './client';
 
 export function fetchWorkspaceDocuments(
@@ -36,15 +36,5 @@ export function deleteWorkspaceDocument(
 ): Promise<void> {
   return apiFetch(`/api/workspaces/${workspaceId}/documents/${documentId}`, {
     method: 'DELETE',
-  });
-}
-
-export function searchWorkspaceRequest(
-  workspaceId: string,
-  input: { query: string; topK?: number },
-): Promise<SemanticSearchResult> {
-  return apiFetch(`/api/workspaces/${workspaceId}/search`, {
-    method: 'POST',
-    body: JSON.stringify(input),
   });
 }

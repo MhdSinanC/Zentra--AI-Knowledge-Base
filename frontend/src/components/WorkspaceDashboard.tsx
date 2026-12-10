@@ -10,7 +10,6 @@ import type { HealthResponse } from '../types/api';
 import type { WorkspaceMemberInfo } from '../types/auth';
 import { ChatPanel } from './ChatPanel';
 import { DocumentManager } from './DocumentManager';
-import { SemanticSearchPanel } from './SemanticSearchPanel';
 
 type DashboardTab = 'chat' | 'documents' | 'members';
 
@@ -190,7 +189,7 @@ export function WorkspaceDashboard() {
           {(
             [
               { id: 'chat', label: 'AI Chat' },
-              { id: 'documents', label: 'Documents & Search' },
+              { id: 'documents', label: 'Documents' },
               { id: 'members', label: 'Workspaces & Members' },
             ] as const
           ).map((tab) => (
@@ -217,18 +216,12 @@ export function WorkspaceDashboard() {
         )}
 
         {activeWorkspace && activeTab === 'documents' && (
-          <div className="space-y-6">
-            <DocumentManager
-              workspaceId={activeWorkspace.id}
-              workspaceName={activeWorkspace.name}
-              userRole={activeWorkspace.role}
-              activeEmbeddingModel={health?.providers.embeddingModel}
-            />
-            <SemanticSearchPanel
-              workspaceId={activeWorkspace.id}
-              workspaceName={activeWorkspace.name}
-            />
-          </div>
+          <DocumentManager
+            workspaceId={activeWorkspace.id}
+            workspaceName={activeWorkspace.name}
+            userRole={activeWorkspace.role}
+            activeEmbeddingModel={health?.providers.embeddingModel}
+          />
         )}
 
         {activeTab === 'members' && (

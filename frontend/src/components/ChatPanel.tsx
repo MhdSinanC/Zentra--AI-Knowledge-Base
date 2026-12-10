@@ -329,9 +329,8 @@ export function ChatPanel({ workspaceId, workspaceName }: ChatPanelProps) {
                 Ask anything about your documents
               </p>
               <p className="text-xs text-slate-400">
-                Upload PDFs in the Documents &amp; Search tab first, then ask
-                questions here. Off-topic questions will be declined rather than
-                guessed.
+                Upload PDFs in the Documents tab first, then ask questions here.
+                Off-topic questions will be declined rather than guessed.
               </p>
             </div>
           ) : (
