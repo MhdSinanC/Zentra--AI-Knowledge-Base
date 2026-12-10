@@ -42,7 +42,7 @@ export function DocumentManager({
   const [reindexingId, setReindexingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const canDelete = userRole === 'owner' || userRole === 'admin';
+  const canManageDocs = userRole === 'owner' || userRole === 'admin';
   const hasProcessingDocs = documents.some((d) => d.status === 'processing');
 
   const loadDocuments = useCallback(
@@ -161,48 +161,60 @@ export function DocumentManager({
           </p>
         </div>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".pdf,application/pdf"
-          onChange={handleFileChange}
-          className="hidden"
-        />
-        <button
-          type="button"
-          disabled={uploading}
-          onClick={() => fileInputRef.current?.click()}
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {uploading ? 'Uploading...' : 'Upload PDF'}
-        </button>
+        {canManageDocs && (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {uploading ? 'Uploading...' : 'Upload PDF'}
+            </button>
+          </>
+        )}
       </div>
 
-      {/* Drag & Drop Zone */}
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={handleDrop}
-        onClick={() => !uploading && fileInputRef.current?.click()}
-        className={`cursor-pointer rounded-xl border border-dashed px-4 py-5 text-center transition ${
-          dragging
-            ? 'border-indigo-400 bg-indigo-500/10'
-            : 'border-slate-700/80 bg-slate-950/50 hover:border-slate-600'
-        }`}
-      >
-        <p className="text-xs font-medium text-slate-300">
-          {uploading
-            ? 'Extracting PDF text and starting background indexing...'
-            : 'Drag & drop a PDF here, or click to browse (max 10 MB)'}
-        </p>
-        <p className="mt-1 text-[11px] text-slate-500">
-          Large PDFs index in the background with live progress and automatic
-          resume support.
-        </p>
-      </div>
+      {/* Drag & Drop Zone (owners and admins only) */}
+      {canManageDocs ? (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+          onClick={() => !uploading && fileInputRef.current?.click()}
+          className={`cursor-pointer rounded-xl border border-dashed px-4 py-5 text-center transition ${
+            dragging
+              ? 'border-indigo-400 bg-indigo-500/10'
+              : 'border-slate-700/80 bg-slate-950/50 hover:border-slate-600'
+          }`}
+        >
+          <p className="text-xs font-medium text-slate-300">
+            {uploading
+              ? 'Extracting PDF text and starting background indexing...'
+              : 'Drag & drop a PDF here, or click to browse (max 10 MB)'}
+          </p>
+          <p className="mt-1 text-[11px] text-slate-500">
+            Large PDFs index in the background with live progress and automatic
+            resume support.
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-slate-800 bg-slate-950/50 px-4 py-3 text-xs text-slate-400">
+          Read-only access &mdash; only workspace owners and admins can upload
+          or manage documents. You can chat with all indexed documents in the AI
+          Chat tab.
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
@@ -279,7 +291,7 @@ export function DocumentManager({
                             : doc.status}
                     </span>
 
-                    {needsIndexing && (
+                    {canManageDocs && needsIndexing && (
                       <button
                         type="button"
                         onClick={() => void handleReindex(doc.id)}
@@ -298,7 +310,7 @@ export function DocumentManager({
                       </button>
                     )}
 
-                    {canDelete && (
+                    {canManageDocs && (
                       <button
                         type="button"
                         onClick={() => void handleDelete(doc.id)}

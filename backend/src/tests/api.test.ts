@@ -98,4 +98,21 @@ describe('API integration & security checks', () => {
     assert.equal(res.status, 403);
     assert.equal(res.body.error.code, 'FORBIDDEN');
   });
+
+  it('blocks workspace members from uploading PDFs (403 INSUFFICIENT_ROLE)', async () => {
+    mock.method(pool, 'query', async () => ({ rows: [{ role: 'member' }] }));
+
+    const token = signAccessToken({
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'member@example.com',
+      name: 'Member',
+    });
+
+    const res = await request(app)
+      .post('/api/workspaces/22222222-2222-4222-8222-222222222222/documents')
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error.code, 'INSUFFICIENT_ROLE');
+  });
 });

@@ -22,7 +22,7 @@ documentRouter.get(
 
 documentRouter.post(
   '/',
-  requireWorkspaceRole('owner', 'admin', 'member'),
+  requireWorkspaceRole('owner', 'admin'),
   uploadPdfMiddleware,
   documentController.uploadDocument,
 );
@@ -37,7 +37,7 @@ documentRouter.get(
 documentRouter.post(
   '/:documentId/reindex',
   validateParams(documentParamsSchema),
-  requireWorkspaceRole('owner', 'admin', 'member'),
+  requireWorkspaceRole('owner', 'admin'),
   documentController.reindexDocument,
 );
 
