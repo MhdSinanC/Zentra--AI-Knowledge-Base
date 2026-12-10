@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import { fetchHealth } from '../api/health';
 import {
   addWorkspaceMemberRequest,
@@ -10,6 +16,7 @@ import type { HealthResponse } from '../types/api';
 import type { WorkspaceMemberInfo } from '../types/auth';
 import { ChatPanel } from './ChatPanel';
 import { DocumentManager } from './DocumentManager';
+import { ZentraLogo } from './ZentraLogo';
 
 type DashboardTab = 'chat' | 'documents' | 'members';
 
@@ -25,6 +32,10 @@ export function WorkspaceDashboard() {
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [activeTab, setActiveTab] = useState<DashboardTab>('chat');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement | null>(null);
+
   const [newWorkspaceName, setNewWorkspaceName] = useState('');
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
 
@@ -42,6 +53,28 @@ export function WorkspaceDashboard() {
       .catch(() => setHealth(null));
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+
+    function handleClickOutside(e: MouseEvent) {
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setProfileMenuOpen(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [profileMenuOpen]);
 
   const loadMembers = useCallback(async () => {
     if (!activeWorkspace) {
@@ -115,92 +148,78 @@ export function WorkspaceDashboard() {
   const canManageMembers =
     activeWorkspace?.role === 'owner' || activeWorkspace?.role === 'admin';
 
+  const userInitial = (user?.name?.trim()[0] ?? 'U').toUpperCase();
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/70">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-4">
-            <span className="text-lg font-bold tracking-tight text-white">
+    <div className="h-dvh flex flex-col bg-slate-950 text-slate-100 overflow-hidden">
+      {/* 3-Column Header: Keeps Tabs Dead-Center Across All Screen Sizes */}
+      <header className="relative z-30 shrink-0 border-b border-slate-800/80 bg-slate-950/95 backdrop-blur px-3 sm:px-5 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        {/* Left: Mobile Hamburger + Brand + Desktop Workspace Switcher */}
+        <div className="justify-self-start flex items-center gap-2 sm:gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label="Open navigation menu"
+            className="md:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:text-white shrink-0"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              className="h-4 w-4"
+              aria-hidden="true"
+            >
+              <path
+                d="M4 7h16M4 12h16M4 17h10"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <ZentraLogo size={30} />
+            <span className="hidden sm:inline text-sm font-semibold tracking-tight text-white">
               Zentra
             </span>
-            {activeWorkspace && (
-              <select
-                aria-label="Active workspace"
-                value={activeWorkspace.id}
-                onChange={(e) => selectWorkspace(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-200 focus:border-indigo-500 focus:outline-none"
-              >
-                {workspaces.map((ws) => (
-                  <option key={ws.id} value={ws.id}>
-                    {ws.name} ({ws.role})
-                  </option>
-                ))}
-              </select>
-            )}
           </div>
 
-          <div className="flex items-center gap-4">
-            {health && (
-              <div className="hidden md:flex items-center gap-2">
-                <span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs font-mono text-indigo-300">
-                  {health.providers.llm}/{health.providers.llmModel ?? ''}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                    health.status === 'ok'
-                      ? 'bg-emerald-500/15 text-emerald-300'
-                      : 'bg-amber-500/15 text-amber-300'
-                  }`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      health.status === 'ok' ? 'bg-emerald-400' : 'bg-amber-400'
-                    }`}
-                  />
-                  {health.status === 'ok' ? 'DB + pgvector' : 'DB degraded'}
-                </span>
-              </div>
-            )}
-
-            <div className="text-right">
-              <p className="text-sm font-medium text-white">{user?.name}</p>
-              <p className="text-xs text-slate-400">{user?.email}</p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
+          {activeWorkspace && (
+            <select
+              aria-label="Active workspace"
+              value={activeWorkspace.id}
+              onChange={(e) => selectWorkspace(e.target.value)}
+              className="hidden md:block max-w-[190px] lg:max-w-[230px] truncate rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs sm:text-sm text-slate-200 focus:border-indigo-500 focus:outline-none"
             >
-              Logout
-            </button>
-          </div>
+              {workspaces.map((ws) => (
+                <option key={ws.id} value={ws.id}>
+                  {ws.name} ({ws.role})
+                </option>
+              ))}
+            </select>
+          )}
         </div>
-      </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-6 py-8">
-        {error && (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
-            {error}
-          </div>
-        )}
-
-        <nav className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+        {/* Center: Dead-Center Navigation Tabs */}
+        <nav className="justify-self-center flex items-center rounded-xl border border-slate-800/90 bg-slate-900/80 p-0.5 shrink-0">
           {(
             [
-              { id: 'chat', label: 'AI Chat' },
+              { id: 'chat', label: 'Chat' },
               { id: 'documents', label: 'Documents' },
-              { id: 'members', label: 'Workspaces & Members' },
+              { id: 'members', label: 'Team' },
             ] as const
           ).map((tab) => (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+              onClick={() => {
+                setActiveTab(tab.id);
+                setMobileMenuOpen(false);
+              }}
+              className={`rounded-lg px-2.5 sm:px-3.5 py-1 text-xs sm:text-sm font-medium transition ${
                 activeTab === tab.id
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               {tab.label}
@@ -208,159 +227,316 @@ export function WorkspaceDashboard() {
           ))}
         </nav>
 
+        {/* Right: Active Model Pill + Profile Avatar Menu */}
+        <div className="justify-self-end flex items-center gap-2.5 shrink-0">
+          {health && (
+            <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] font-mono text-slate-300">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  health.status === 'ok' ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
+              {health.providers.llmModel ?? health.providers.llm}
+            </span>
+          )}
+
+          <div ref={profileRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setProfileMenuOpen((v) => !v)}
+              aria-expanded={profileMenuOpen}
+              aria-label="Account menu"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600/25 text-xs font-semibold text-indigo-200 ring-1 ring-indigo-500/40 transition hover:bg-indigo-600/40"
+            >
+              {userInitial}
+            </button>
+
+            {profileMenuOpen && (
+              <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-slate-800 bg-slate-900/95 p-3 shadow-2xl backdrop-blur-xl z-50">
+                <div className="border-b border-slate-800 pb-3">
+                  <p className="truncate text-sm font-semibold text-white">
+                    {user?.name}
+                  </p>
+                  <p className="truncate text-xs text-slate-400">
+                    {user?.email}
+                  </p>
+                  {activeWorkspace && (
+                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-indigo-300">
+                      <span className="truncate max-w-[140px]">
+                        {activeWorkspace.name}
+                      </span>
+                      <span className="text-slate-500">•</span>
+                      <span className="uppercase">{activeWorkspace.role}</span>
+                    </p>
+                  )}
+                </div>
+
+                {health && (
+                  <div className="border-b border-slate-800 py-2.5 flex items-center justify-between text-[11px] text-slate-400 lg:hidden">
+                    <span>Model</span>
+                    <span className="font-mono text-slate-200">
+                      {health.providers.llmModel ?? health.providers.llm}
+                    </span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    void logout();
+                  }}
+                  className="mt-2 w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-rose-300 transition hover:bg-rose-500/10"
+                >
+                  Logout
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Workspace Switcher Drawer (for Documents & Team tabs) */}
+      {mobileMenuOpen && activeTab !== 'chat' && (
+        <div className="fixed inset-0 z-40 md:hidden">
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+          />
+          <aside className="fixed inset-y-0 left-0 w-72 border-r border-slate-800 bg-slate-900/95 p-4 flex flex-col gap-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <ZentraLogo size={26} />
+                <span className="text-sm font-semibold text-white">
+                  Workspaces
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close menu"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-1.5 overflow-y-auto">
+              {workspaces.map((ws) => (
+                <button
+                  key={ws.id}
+                  type="button"
+                  onClick={() => {
+                    selectWorkspace(ws.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs transition ${
+                    activeWorkspace?.id === ws.id
+                      ? 'bg-indigo-600/20 text-indigo-100 ring-1 ring-indigo-500/40'
+                      : 'text-slate-300 hover:bg-slate-800/70'
+                  }`}
+                >
+                  <span className="truncate font-medium">{ws.name}</span>
+                  <span className="shrink-0 uppercase text-[10px] text-indigo-300">
+                    {ws.role}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <main className="flex-1 min-h-0 flex flex-col">
         {activeWorkspace && activeTab === 'chat' && (
           <ChatPanel
             workspaceId={activeWorkspace.id}
             workspaceName={activeWorkspace.name}
+            workspaces={workspaces}
+            onSelectWorkspace={selectWorkspace}
+            activeModelLabel={
+              health?.providers.llmModel ?? health?.providers.llm
+            }
+            sidebarOpen={mobileMenuOpen}
+            onCloseSidebar={() => setMobileMenuOpen(false)}
           />
         )}
 
         {activeWorkspace && activeTab === 'documents' && (
-          <DocumentManager
-            workspaceId={activeWorkspace.id}
-            workspaceName={activeWorkspace.name}
-            userRole={activeWorkspace.role}
-            activeEmbeddingModel={health?.providers.embeddingModel}
-          />
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
+            <div className="mx-auto max-w-4xl">
+              <DocumentManager
+                workspaceId={activeWorkspace.id}
+                workspaceName={activeWorkspace.name}
+                userRole={activeWorkspace.role}
+                activeEmbeddingModel={health?.providers.embeddingModel}
+              />
+            </div>
+          </div>
         )}
 
         {activeTab === 'members' && (
-          <div className="grid gap-6 md:grid-cols-3">
-            {/* Create Workspace */}
-            <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-              <h2 className="text-base font-semibold text-white">New Workspace</h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Each workspace isolates documents, vectors, and chat history.
-              </p>
-              <form onSubmit={handleCreateWorkspace} className="mt-4 space-y-3">
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  value={newWorkspaceName}
-                  onChange={(e) => setNewWorkspaceName(e.target.value)}
-                  placeholder="HR Policies Team"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={creatingWorkspace}
-                  className="w-full rounded-lg bg-indigo-600 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50"
-                >
-                  {creatingWorkspace ? 'Creating...' : 'Create Workspace'}
-                </button>
-              </form>
-
-              {activeWorkspace && (
-                <div className="mt-6 border-t border-slate-800 pt-4 text-xs text-slate-400 space-y-1">
-                  <p>
-                    Active slug:{' '}
-                    <span className="font-mono text-slate-300">
-                      {activeWorkspace.slug}
-                    </span>
-                  </p>
-                  <p>
-                    Your role:{' '}
-                    <span className="font-semibold uppercase text-indigo-300">
-                      {activeWorkspace.role}
-                    </span>
-                  </p>
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
+            <div className="mx-auto max-w-4xl space-y-6">
+              {error && (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+                  {error}
                 </div>
               )}
-            </section>
 
-            {/* Workspace Members */}
-            <section className="md:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-              <div className="flex items-center justify-between">
-                <div>
+              <div className="grid gap-6 md:grid-cols-3">
+                {/* Create Workspace */}
+                <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
                   <h2 className="text-base font-semibold text-white">
-                    Workspace Members
+                    New Workspace
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
-                    {activeWorkspace
-                      ? `People with access to "${activeWorkspace.name}"`
-                      : 'Select a workspace'}
+                    Each workspace isolates documents, vectors, and chat history.
                   </p>
-                </div>
-              </div>
-
-              {canManageMembers && activeWorkspace && (
-                <form
-                  onSubmit={handleAddMember}
-                  className="mt-4 flex flex-wrap gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3"
-                >
-                  <input
-                    type="email"
-                    required
-                    value={memberEmail}
-                    onChange={(e) => setMemberEmail(e.target.value)}
-                    placeholder="Registered user email"
-                    className="flex-1 min-w-48 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-                  />
-                  <select
-                    value={memberRole}
-                    onChange={(e) =>
-                      setMemberRole(e.target.value as 'admin' | 'member')
-                    }
-                    className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-200 focus:border-indigo-500 focus:outline-none"
+                  <form
+                    onSubmit={handleCreateWorkspace}
+                    className="mt-4 space-y-3"
                   >
-                    <option value="member">member</option>
-                    {activeWorkspace.role === 'owner' && (
-                      <option value="admin">admin</option>
-                    )}
-                  </select>
-                  <button
-                    type="submit"
-                    disabled={addingMember}
-                    className="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50"
-                  >
-                    {addingMember ? 'Adding...' : 'Add Member'}
-                  </button>
-                </form>
-              )}
-
-              <div className="mt-4 divide-y divide-slate-800">
-                {loadingMembers ? (
-                  <p className="py-4 text-sm text-slate-400">Loading members...</p>
-                ) : members.length === 0 ? (
-                  <p className="py-4 text-sm text-slate-400">No members found.</p>
-                ) : (
-                  members.map((m) => (
-                    <div
-                      key={m.userId}
-                      className="flex items-center justify-between py-3 gap-4"
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      value={newWorkspaceName}
+                      onChange={(e) => setNewWorkspaceName(e.target.value)}
+                      placeholder="HR Policies Team"
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={creatingWorkspace}
+                      className="w-full rounded-lg bg-indigo-600 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50"
                     >
-                      <div>
-                        <p className="text-sm font-medium text-white">
-                          {m.name}{' '}
-                          {m.userId === user?.id && (
-                            <span className="text-xs text-slate-500">(you)</span>
-                          )}
-                        </p>
-                        <p className="text-xs text-slate-400">{m.email}</p>
-                      </div>
+                      {creatingWorkspace ? 'Creating...' : 'Create Workspace'}
+                    </button>
+                  </form>
 
-                      <div className="flex items-center gap-3">
-                        <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-xs font-medium text-indigo-300">
-                          {m.role}
+                  {activeWorkspace && (
+                    <div className="mt-6 border-t border-slate-800 pt-4 text-xs text-slate-400 space-y-1">
+                      <p>
+                        Active slug:{' '}
+                        <span className="font-mono text-slate-300">
+                          {activeWorkspace.slug}
                         </span>
-
-                        {canManageMembers &&
-                          (m.role !== 'owner' || activeWorkspace?.role === 'owner') && (
-                            <button
-                              type="button"
-                              onClick={() => void handleRemoveMember(m.userId)}
-                              className="text-xs text-rose-400 hover:text-rose-300"
-                            >
-                              Remove
-                            </button>
-                          )}
-                      </div>
+                      </p>
+                      <p>
+                        Your role:{' '}
+                        <span className="font-semibold uppercase text-indigo-300">
+                          {activeWorkspace.role}
+                        </span>
+                      </p>
                     </div>
-                  ))
-                )}
+                  )}
+                </section>
+
+                {/* Workspace Members */}
+                <section className="md:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+                  <div>
+                    <h2 className="text-base font-semibold text-white">
+                      Workspace Members
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {activeWorkspace
+                        ? `People with access to "${activeWorkspace.name}"`
+                        : 'Select a workspace'}
+                    </p>
+                  </div>
+
+                  {canManageMembers && activeWorkspace && (
+                    <form
+                      onSubmit={handleAddMember}
+                      className="mt-4 flex flex-wrap gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3"
+                    >
+                      <input
+                        type="email"
+                        required
+                        value={memberEmail}
+                        onChange={(e) => setMemberEmail(e.target.value)}
+                        placeholder="Registered user email"
+                        className="flex-1 min-w-44 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                      />
+                      <select
+                        value={memberRole}
+                        onChange={(e) =>
+                          setMemberRole(e.target.value as 'admin' | 'member')
+                        }
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-200 focus:border-indigo-500 focus:outline-none"
+                      >
+                        <option value="member">member</option>
+                        {activeWorkspace.role === 'owner' && (
+                          <option value="admin">admin</option>
+                        )}
+                      </select>
+                      <button
+                        type="submit"
+                        disabled={addingMember}
+                        className="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                      >
+                        {addingMember ? 'Adding...' : 'Add Member'}
+                      </button>
+                    </form>
+                  )}
+
+                  <div className="mt-4 divide-y divide-slate-800">
+                    {loadingMembers ? (
+                      <p className="py-4 text-sm text-slate-400">
+                        Loading members...
+                      </p>
+                    ) : members.length === 0 ? (
+                      <p className="py-4 text-sm text-slate-400">
+                        No members found.
+                      </p>
+                    ) : (
+                      members.map((m) => (
+                        <div
+                          key={m.userId}
+                          className="flex items-center justify-between py-3 gap-4"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-white">
+                              {m.name}{' '}
+                              {m.userId === user?.id && (
+                                <span className="text-xs text-slate-500">
+                                  (you)
+                                </span>
+                              )}
+                            </p>
+                            <p className="truncate text-xs text-slate-400">
+                              {m.email}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-xs font-medium text-indigo-300">
+                              {m.role}
+                            </span>
+
+                            {canManageMembers &&
+                              (m.role !== 'owner' ||
+                                activeWorkspace?.role === 'owner') && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleRemoveMember(m.userId)
+                                  }
+                                  className="text-xs text-rose-400 hover:text-rose-300"
+                                >
+                                  Remove
+                                </button>
+                              )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
               </div>
-            </section>
+            </div>
           </div>
         )}
       </main>

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { ZentraLogo } from './ZentraLogo';
 
 export function AuthForm() {
   const { login, register } = useAuth();
@@ -35,28 +36,45 @@ export function AuthForm() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/80 p-8 shadow-2xl">
-        <p className="text-xs font-semibold uppercase tracking-widest text-indigo-400">
-          Zentra Knowledge Base
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-white">
-          {mode === 'login' ? 'Sign in to your account' : 'Create your account'}
+    <div className="relative min-h-dvh bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6 overflow-hidden">
+      {/* Subtle ambient glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-40 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-indigo-600/15 blur-3xl"
+      />
+
+      <div className="relative w-full max-w-md rounded-2xl border border-slate-800/80 bg-slate-900/75 p-6 sm:p-8 shadow-2xl backdrop-blur-xl">
+        <div className="flex items-center gap-3">
+          <ZentraLogo size={38} />
+          <div>
+            <p className="text-sm font-semibold tracking-tight text-white">
+              Zentra AI
+            </p>
+            <p className="text-xs text-slate-400">
+              Multi-Tenant RAG Knowledge Base
+            </p>
+          </div>
+        </div>
+
+        <h1 className="mt-6 text-xl sm:text-2xl font-semibold tracking-tight text-white">
+          {mode === 'login' ? 'Welcome back' : 'Create your workspace'}
         </h1>
         <p className="mt-1 text-sm text-slate-400">
-          Multi-tenant AI workspace for internal company documents.
+          {mode === 'login'
+            ? 'Sign in to query your team documents.'
+            : 'Start an isolated AI knowledge base in seconds.'}
         </p>
 
-        <div className="mt-6 grid grid-cols-2 rounded-lg bg-slate-950 p-1 border border-slate-800">
+        <div className="mt-6 grid grid-cols-2 rounded-xl bg-slate-950/90 p-1 border border-slate-800">
           <button
             type="button"
             onClick={() => {
               setMode('login');
               setError(null);
             }}
-            className={`rounded-md py-2 text-sm font-medium transition ${
+            className={`rounded-lg py-2 text-sm font-medium transition ${
               mode === 'login'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -68,9 +86,9 @@ export function AuthForm() {
               setMode('register');
               setError(null);
             }}
-            className={`rounded-md py-2 text-sm font-medium transition ${
+            className={`rounded-lg py-2 text-sm font-medium transition ${
               mode === 'register'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -81,7 +99,7 @@ export function AuthForm() {
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           {mode === 'register' && (
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Full Name
               </label>
               <input
@@ -90,13 +108,13 @@ export function AuthForm() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Alex Rivera"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
               />
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">
               Email
             </label>
             <input
@@ -105,12 +123,12 @@ export function AuthForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="alex@company.com"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">
               Password
             </label>
             <input
@@ -119,29 +137,30 @@ export function AuthForm() {
               minLength={mode === 'register' ? 8 : 1}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={mode === 'register' ? 'At least 8 characters' : '••••••••'}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+              placeholder={
+                mode === 'register' ? 'At least 8 characters' : '••••••••'
+              }
+              className="w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
             />
           </div>
 
           {mode === 'register' && (
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
-                Initial Workspace Name{' '}
-                <span className="text-slate-500">(optional)</span>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Workspace Name <span className="text-slate-500">(optional)</span>
               </label>
               <input
                 type="text"
                 value={workspaceName}
                 onChange={(e) => setWorkspaceName(e.target.value)}
                 placeholder="Acme Engineering"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
               />
             </div>
           )}
 
           {error && (
-            <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
               {error}
             </div>
           )}
@@ -149,7 +168,7 @@ export function AuthForm() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-indigo-600 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition hover:from-indigo-500 hover:to-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submitting
               ? 'Please wait...'
@@ -158,6 +177,11 @@ export function AuthForm() {
                 : 'Create Account'}
           </button>
         </form>
+
+        <p className="mt-5 text-center text-[11px] text-slate-500">
+          Public demo tip: avoid uploading confidential documents when using free
+          cloud AI tiers.
+        </p>
       </div>
     </div>
   );
