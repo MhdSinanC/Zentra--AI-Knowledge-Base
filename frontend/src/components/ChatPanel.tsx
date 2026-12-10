@@ -18,6 +18,7 @@ import type {
   Citation,
   ConversationSummary,
 } from '../types/chat';
+import { MarkdownMessage } from './MarkdownMessage';
 import { ZentraLogo } from './ZentraLogo';
 
 interface ChatPanelProps {
@@ -485,12 +486,10 @@ export function ChatPanel({
 
                     <div className="min-w-0 flex-1 space-y-2.5">
                       {msg.content ? (
-                        <div className="text-sm sm:text-[15px] leading-relaxed text-slate-200 whitespace-pre-wrap">
-                          {msg.content}
-                          {isTemp && streaming && (
-                            <span className="ml-1 inline-block h-4 w-1.5 animate-pulse bg-indigo-400 align-middle" />
-                          )}
-                        </div>
+                        <MarkdownMessage
+                          content={msg.content}
+                          isStreaming={isTemp && streaming}
+                        />
                       ) : (
                         <div className="flex items-center gap-2 text-xs text-slate-400 py-1">
                           <span className="h-2 w-2 rounded-full bg-indigo-400 animate-ping" />
