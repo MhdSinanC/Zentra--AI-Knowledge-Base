@@ -30,6 +30,7 @@ export function WorkspaceDashboard() {
     selectWorkspace,
     createWorkspace,
     deleteWorkspace,
+    refreshWorkspaces,
     logout,
     deleteAccount,
   } = useAuth();
@@ -172,7 +173,17 @@ export function WorkspaceDashboard() {
         <div className="justify-self-start flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
+            onClick={() => {
+              setMobileMenuOpen((v) => {
+                const next = !v;
+                if (next) {
+                  void refreshWorkspaces({ minIntervalMs: 2000 }).catch(
+                    () => undefined,
+                  );
+                }
+                return next;
+              });
+            }}
             aria-label="Open navigation menu"
             className="md:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:text-white shrink-0"
           >
@@ -202,6 +213,16 @@ export function WorkspaceDashboard() {
             <select
               aria-label="Active workspace"
               value={activeWorkspace.id}
+              onFocus={() => {
+                void refreshWorkspaces({ minIntervalMs: 2000 }).catch(
+                  () => undefined,
+                );
+              }}
+              onMouseDown={() => {
+                void refreshWorkspaces({ minIntervalMs: 2000 }).catch(
+                  () => undefined,
+                );
+              }}
               onChange={(e) => selectWorkspace(e.target.value)}
               className="hidden md:block max-w-[190px] lg:max-w-[230px] truncate rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs sm:text-sm text-slate-200 focus:border-indigo-500 focus:outline-none"
             >
@@ -229,6 +250,9 @@ export function WorkspaceDashboard() {
               onClick={() => {
                 setActiveTab(tab.id);
                 setMobileMenuOpen(false);
+                void refreshWorkspaces({ minIntervalMs: 2000 }).catch(
+                  () => undefined,
+                );
               }}
               className={`rounded-lg px-2.5 sm:px-3.5 py-1 text-xs sm:text-sm font-medium transition ${
                 activeTab === tab.id

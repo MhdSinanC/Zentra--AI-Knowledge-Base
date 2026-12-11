@@ -48,7 +48,7 @@ interface AuthContextValue {
   selectWorkspace: (workspaceId: string) => void;
   createWorkspace: (name: string) => Promise<WorkspaceSummary>;
   deleteWorkspace: (workspaceId: string) => Promise<void>;
-  refreshWorkspaces: () => Promise<void>;
+  refreshWorkspaces: (options?: { minIntervalMs?: number }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -66,7 +66,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const activeWorkspaceIdRef = useRef<string | null>(activeWorkspaceId);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const lastRefreshAtRef = useRef<number>(0);
-  const lastForbiddenSyncAtRef = useRef<number>(0);
 
   workspacesRef.current = workspaces;
   activeWorkspaceIdRef.current = activeWorkspaceId;
@@ -76,9 +75,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const syncWorkspaceSelection = useCallback(
-    (list: WorkspaceSummary[], options?: { notifyIfActiveRemoved?: boolean }) => {
-      if (options?.notifyIfActiveRemoved) {
-        const previousActive = workspacesRef.current.find(
+    (list: WorkspaceSummary[], options?: { notifyChanges?: boolean }) => {
+      if (options?.notifyChanges) {
+        const prevList = workspacesRef.current;
+        const previousActive = prevList.find(
           (ws) => ws.id === activeWorkspaceIdRef.current,
         );
         if (previousActive && !list.some((ws) => ws.id === previousActive.id)) {
@@ -88,6 +88,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               ? `Your access to "${previousActive.name}" was removed. Switched to "${fallback.name}".`
               : `Your access to "${previousActive.name}" was removed.`,
           );
+        } else {
+          const added = list.filter(
+            (ws) => !prevList.some((prev) => prev.id === ws.id),
+          );
+          if (added.length === 1) {
+            setWorkspaceNotice(`You were added to workspace "${added[0].name}".`);
+          } else if (added.length > 1) {
+            setWorkspaceNotice(
+              `You were added to ${added.length} new workspaces.`,
+            );
+          }
         }
       }
 
@@ -203,22 +214,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setWorkspaceNotice(null);
   }, []);
 
-  const refreshWorkspaces = useCallback(async () => {
-    if (refreshInFlightRef.current) {
-      return refreshInFlightRef.current;
-    }
+  const refreshWorkspaces = useCallback(
+    async (options?: { minIntervalMs?: number }) => {
+      if (
+        options?.minIntervalMs &&
+        Date.now() - lastRefreshAtRef.current < options.minIntervalMs
+      ) {
+        return;
+      }
 
-    const request = (async () => {
-      const data = await fetchWorkspaces();
-      lastRefreshAtRef.current = Date.now();
-      syncWorkspaceSelection(data.workspaces, { notifyIfActiveRemoved: true });
-    })().finally(() => {
-      refreshInFlightRef.current = null;
-    });
+      if (refreshInFlightRef.current) {
+        return refreshInFlightRef.current;
+      }
 
-    refreshInFlightRef.current = request;
-    return request;
-  }, [syncWorkspaceSelection]);
+      const request = (async () => {
+        const data = await fetchWorkspaces();
+        lastRefreshAtRef.current = Date.now();
+        syncWorkspaceSelection(data.workspaces, { notifyChanges: true });
+      })().finally(() => {
+        refreshInFlightRef.current = null;
+      });
+
+      refreshInFlightRef.current = request;
+      return request;
+    },
+    [syncWorkspaceSelection],
+  );
 
   useEffect(() => {
     setApiAuthFailureHandler((event) => {
@@ -233,11 +254,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (event.status === 403 && event.code === 'FORBIDDEN') {
-        const now = Date.now();
-        if (now - lastForbiddenSyncAtRef.current > 1500) {
-          lastForbiddenSyncAtRef.current = now;
-          void refreshWorkspaces().catch(() => undefined);
-        }
+        void refreshWorkspaces({ minIntervalMs: 1500 }).catch(() => undefined);
       }
     });
 
@@ -251,13 +268,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     function syncOnTabFocus() {
       if (document.visibilityState === 'hidden') return;
-      if (Date.now() - lastRefreshAtRef.current < 5000) return;
-      void refreshWorkspaces().catch(() => undefined);
+      void refreshWorkspaces({ minIntervalMs: 2000 }).catch(() => undefined);
     }
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void refreshWorkspaces({ minIntervalMs: 14000 }).catch(() => undefined);
+    }, 15000);
 
     window.addEventListener('focus', syncOnTabFocus);
     document.addEventListener('visibilitychange', syncOnTabFocus);
     return () => {
+      window.clearInterval(intervalId);
       window.removeEventListener('focus', syncOnTabFocus);
       document.removeEventListener('visibilitychange', syncOnTabFocus);
     };
@@ -266,7 +288,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const createWorkspace = useCallback(
     async (name: string) => {
       const { workspace } = await createWorkspaceRequest(name);
-      setWorkspaces((prev) => [...prev, workspace]);
+      setWorkspaces((prev) => {
+        const next = [...prev, workspace];
+        workspacesRef.current = next;
+        return next;
+      });
       selectWorkspace(workspace.id);
       return workspace;
     },
