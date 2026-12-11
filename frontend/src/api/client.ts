@@ -3,6 +3,32 @@ import { apiUrl } from './baseUrl';
 
 const TOKEN_STORAGE_KEY = 'zentra_token';
 
+export interface ApiAuthFailureEvent {
+  status: number;
+  code: string;
+  path: string;
+}
+
+type ApiAuthFailureHandler = (event: ApiAuthFailureEvent) => void;
+
+let authFailureHandler: ApiAuthFailureHandler | null = null;
+
+export function setApiAuthFailureHandler(
+  handler: ApiAuthFailureHandler | null,
+): void {
+  authFailureHandler = handler;
+}
+
+export function notifyApiAuthFailure(
+  status: number,
+  code: string,
+  path: string,
+): void {
+  if (status === 401 || status === 403) {
+    authFailureHandler?.({ status, code, path });
+  }
+}
+
 export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
@@ -84,6 +110,7 @@ export async function apiFetch<T>(
       }
     }
 
+    notifyApiAuthFailure(response.status, code, path);
     throw new ApiClientError(response.status, code, message);
   }
 

@@ -6,7 +6,12 @@ import type {
   ConversationSummary,
 } from '../types/chat';
 import { apiUrl } from './baseUrl';
-import { ApiClientError, apiFetch, getStoredToken } from './client';
+import {
+  ApiClientError,
+  apiFetch,
+  getStoredToken,
+  notifyApiAuthFailure,
+} from './client';
 
 export function fetchConversations(
   workspaceId: string,
@@ -81,6 +86,8 @@ export async function streamChatQuestion(
     } catch {
       // Ignore parse errors
     }
+    const streamPath = `/api/workspaces/${workspaceId}/chat/stream`;
+    notifyApiAuthFailure(response.status, errCode, streamPath);
     throw new ApiClientError(response.status, errCode, errMessage);
   }
 

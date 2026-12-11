@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -14,7 +15,11 @@ import {
   logoutRequest,
   registerRequest,
 } from '../api/auth';
-import { getStoredToken, setStoredToken } from '../api/client';
+import {
+  getStoredToken,
+  setApiAuthFailureHandler,
+  setStoredToken,
+} from '../api/client';
 import {
   createWorkspaceRequest,
   deleteWorkspaceRequest,
@@ -28,6 +33,8 @@ interface AuthContextValue {
   user: AuthUser | null;
   workspaces: WorkspaceSummary[];
   activeWorkspace: WorkspaceSummary | null;
+  workspaceNotice: string | null;
+  clearWorkspaceNotice: () => void;
   isLoading: boolean;
   login: (input: { email: string; password: string }) => Promise<void>;
   register: (input: {
@@ -52,26 +59,60 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(() =>
     localStorage.getItem(WORKSPACE_STORAGE_KEY),
   );
+  const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredToken()));
 
-  const syncWorkspaceSelection = useCallback((list: WorkspaceSummary[]) => {
-    setWorkspaces(list);
-    setActiveWorkspaceId((prev) => {
-      const stillValid = prev && list.some((ws) => ws.id === prev);
-      const nextId = stillValid ? prev : (list[0]?.id ?? null);
-      if (nextId) {
-        localStorage.setItem(WORKSPACE_STORAGE_KEY, nextId);
-      } else {
-        localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-      }
-      return nextId;
-    });
+  const workspacesRef = useRef<WorkspaceSummary[]>(workspaces);
+  const activeWorkspaceIdRef = useRef<string | null>(activeWorkspaceId);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  const lastRefreshAtRef = useRef<number>(0);
+  const lastForbiddenSyncAtRef = useRef<number>(0);
+
+  workspacesRef.current = workspaces;
+  activeWorkspaceIdRef.current = activeWorkspaceId;
+
+  const clearWorkspaceNotice = useCallback(() => {
+    setWorkspaceNotice(null);
   }, []);
+
+  const syncWorkspaceSelection = useCallback(
+    (list: WorkspaceSummary[], options?: { notifyIfActiveRemoved?: boolean }) => {
+      if (options?.notifyIfActiveRemoved) {
+        const previousActive = workspacesRef.current.find(
+          (ws) => ws.id === activeWorkspaceIdRef.current,
+        );
+        if (previousActive && !list.some((ws) => ws.id === previousActive.id)) {
+          const fallback = list[0];
+          setWorkspaceNotice(
+            fallback
+              ? `Your access to "${previousActive.name}" was removed. Switched to "${fallback.name}".`
+              : `Your access to "${previousActive.name}" was removed.`,
+          );
+        }
+      }
+
+      workspacesRef.current = list;
+      setWorkspaces(list);
+      setActiveWorkspaceId((prev) => {
+        const stillValid = prev && list.some((ws) => ws.id === prev);
+        const nextId = stillValid ? prev : (list[0]?.id ?? null);
+        activeWorkspaceIdRef.current = nextId;
+        if (nextId) {
+          localStorage.setItem(WORKSPACE_STORAGE_KEY, nextId);
+        } else {
+          localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+        }
+        return nextId;
+      });
+    },
+    [],
+  );
 
   const applySession = useCallback(
     (session: AuthSessionResponse) => {
       setStoredToken(session.token);
       setUser(session.user);
+      setWorkspaceNotice(null);
       syncWorkspaceSelection(session.workspaces);
     },
     [syncWorkspaceSelection],
@@ -83,6 +124,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setWorkspaces([]);
     setActiveWorkspaceId(null);
+    setWorkspaceNotice(null);
+    workspacesRef.current = [];
+    activeWorkspaceIdRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -154,13 +198,70 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const selectWorkspace = useCallback((workspaceId: string) => {
     setActiveWorkspaceId(workspaceId);
+    activeWorkspaceIdRef.current = workspaceId;
     localStorage.setItem(WORKSPACE_STORAGE_KEY, workspaceId);
+    setWorkspaceNotice(null);
   }, []);
 
   const refreshWorkspaces = useCallback(async () => {
-    const data = await fetchWorkspaces();
-    syncWorkspaceSelection(data.workspaces);
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
+    }
+
+    const request = (async () => {
+      const data = await fetchWorkspaces();
+      lastRefreshAtRef.current = Date.now();
+      syncWorkspaceSelection(data.workspaces, { notifyIfActiveRemoved: true });
+    })().finally(() => {
+      refreshInFlightRef.current = null;
+    });
+
+    refreshInFlightRef.current = request;
+    return request;
   }, [syncWorkspaceSelection]);
+
+  useEffect(() => {
+    setApiAuthFailureHandler((event) => {
+      if (event.status === 401) {
+        const isCredentialCheck =
+          event.path.startsWith('/api/auth/login') ||
+          event.path.startsWith('/api/auth/register');
+        if (!isCredentialCheck && getStoredToken()) {
+          clearSession();
+        }
+        return;
+      }
+
+      if (event.status === 403 && event.code === 'FORBIDDEN') {
+        const now = Date.now();
+        if (now - lastForbiddenSyncAtRef.current > 1500) {
+          lastForbiddenSyncAtRef.current = now;
+          void refreshWorkspaces().catch(() => undefined);
+        }
+      }
+    });
+
+    return () => {
+      setApiAuthFailureHandler(null);
+    };
+  }, [clearSession, refreshWorkspaces]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    function syncOnTabFocus() {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - lastRefreshAtRef.current < 5000) return;
+      void refreshWorkspaces().catch(() => undefined);
+    }
+
+    window.addEventListener('focus', syncOnTabFocus);
+    document.addEventListener('visibilitychange', syncOnTabFocus);
+    return () => {
+      window.removeEventListener('focus', syncOnTabFocus);
+      document.removeEventListener('visibilitychange', syncOnTabFocus);
+    };
+  }, [user, refreshWorkspaces]);
 
   const createWorkspace = useCallback(
     async (name: string) => {
@@ -191,6 +292,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       workspaces,
       activeWorkspace,
+      workspaceNotice,
+      clearWorkspaceNotice,
       isLoading,
       login,
       register,
@@ -205,6 +308,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       workspaces,
       activeWorkspace,
+      workspaceNotice,
+      clearWorkspaceNotice,
       isLoading,
       login,
       register,

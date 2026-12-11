@@ -25,6 +25,8 @@ export function WorkspaceDashboard() {
     user,
     workspaces,
     activeWorkspace,
+    workspaceNotice,
+    clearWorkspaceNotice,
     selectWorkspace,
     createWorkspace,
     deleteWorkspace,
@@ -419,6 +421,20 @@ export function WorkspaceDashboard() {
               ))}
             </div>
           </aside>
+        </div>
+      )}
+
+      {workspaceNotice && (
+        <div className="shrink-0 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200 flex items-center justify-between gap-3">
+          <span>{workspaceNotice}</span>
+          <button
+            type="button"
+            onClick={clearWorkspaceNotice}
+            aria-label="Dismiss notice"
+            className="shrink-0 rounded-md px-1.5 py-0.5 text-amber-300 hover:bg-amber-500/20 hover:text-amber-100"
+          >
+            ✕
+          </button>
         </div>
       )}
 
