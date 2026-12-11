@@ -86,6 +86,7 @@ export async function removeMember(
   try {
     await workspaceService.removeWorkspaceMember({
       workspaceId: req.workspaceMember!.workspaceId,
+      actorUserId: req.user!.id,
       actorRole: req.workspaceMember!.role,
       targetUserId: req.params.userId as string,
     });

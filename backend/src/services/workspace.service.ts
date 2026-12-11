@@ -97,13 +97,22 @@ export async function addWorkspaceMember(input: {
 }
 
 /**
- * Removes a member from a workspace while preventing orphan workspaces without owners.
+ * Removes a member from a workspace while enforcing role hierarchy and self-removal guards.
  */
 export async function removeWorkspaceMember(input: {
   workspaceId: string;
+  actorUserId: string;
   actorRole: WorkspaceRole;
   targetUserId: string;
 }): Promise<void> {
+  if (input.actorUserId === input.targetUserId) {
+    throw new AppError(
+      400,
+      'CANNOT_REMOVE_SELF',
+      'You cannot remove your own account from the workspace',
+    );
+  }
+
   const targetRole = await workspaceRepo.findMemberRole(
     input.workspaceId,
     input.targetUserId,
@@ -117,7 +126,15 @@ export async function removeWorkspaceMember(input: {
     throw new AppError(
       403,
       'INSUFFICIENT_ROLE',
-      'Only workspace owners can remove another owner',
+      'Only workspace owners can remove an owner',
+    );
+  }
+
+  if (targetRole === 'admin' && input.actorRole !== 'owner') {
+    throw new AppError(
+      403,
+      'INSUFFICIENT_ROLE',
+      'Only workspace owners can remove an admin',
     );
   }
 

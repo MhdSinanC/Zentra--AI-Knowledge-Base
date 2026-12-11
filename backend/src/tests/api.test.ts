@@ -115,4 +115,43 @@ describe('API integration & security checks', () => {
     assert.equal(res.status, 403);
     assert.equal(res.body.error.code, 'INSUFFICIENT_ROLE');
   });
+
+  it('prevents admins or owners from removing themselves (400 CANNOT_REMOVE_SELF)', async () => {
+    mock.method(pool, 'query', async () => ({ rows: [{ role: 'admin' }] }));
+
+    const selfId = '11111111-1111-4111-8111-111111111111';
+    const token = signAccessToken({
+      id: selfId,
+      email: 'admin@example.com',
+      name: 'Admin',
+    });
+
+    const res = await request(app)
+      .delete(
+        `/api/workspaces/22222222-2222-4222-8222-222222222222/members/${selfId}`,
+      )
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error.code, 'CANNOT_REMOVE_SELF');
+  });
+
+  it('prevents admins from removing other admins (403 INSUFFICIENT_ROLE)', async () => {
+    mock.method(pool, 'query', async () => ({ rows: [{ role: 'admin' }] }));
+
+    const token = signAccessToken({
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'admin@example.com',
+      name: 'Admin',
+    });
+
+    const res = await request(app)
+      .delete(
+        '/api/workspaces/22222222-2222-4222-8222-222222222222/members/33333333-3333-4333-8333-333333333333',
+      )
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error.code, 'INSUFFICIENT_ROLE');
+  });
 });

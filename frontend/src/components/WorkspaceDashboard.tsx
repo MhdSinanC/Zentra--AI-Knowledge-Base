@@ -516,9 +516,10 @@ export function WorkspaceDashboard() {
                               {m.role}
                             </span>
 
-                            {canManageMembers &&
-                              (m.role !== 'owner' ||
-                                activeWorkspace?.role === 'owner') && (
+                            {m.userId !== user?.id &&
+                              (activeWorkspace?.role === 'owner' ||
+                                (activeWorkspace?.role === 'admin' &&
+                                  m.role === 'member')) && (
                                 <button
                                   type="button"
                                   onClick={() =>
