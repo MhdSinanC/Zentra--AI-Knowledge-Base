@@ -63,3 +63,34 @@ export async function insertUser(
   );
   return result.rows[0];
 }
+
+/**
+ * Deletes every workspace owned or created by the user inside a transaction.
+ * Foreign-key cascades remove all members, documents, chunks, and chats in those workspaces.
+ */
+export async function deleteOwnedWorkspacesByUserId(
+  userId: string,
+  client: PoolClient,
+): Promise<void> {
+  await client.query(
+    `DELETE FROM workspaces
+     WHERE created_by = $1
+        OR id IN (
+          SELECT workspace_id
+          FROM workspace_members
+          WHERE user_id = $1 AND role = 'owner'
+        )`,
+    [userId],
+  );
+}
+
+/**
+ * Deletes a user row inside a transaction, returning true if the row existed.
+ */
+export async function deleteUserById(
+  userId: string,
+  client: PoolClient,
+): Promise<boolean> {
+  const result = await client.query('DELETE FROM users WHERE id = $1', [userId]);
+  return (result.rowCount ?? 0) > 0;
+}

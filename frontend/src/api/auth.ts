@@ -33,3 +33,7 @@ export function fetchMeRequest(): Promise<{
 export function logoutRequest(): Promise<{ message: string }> {
   return apiFetch('/api/auth/logout', { method: 'POST' });
 }
+
+export function deleteAccountRequest(): Promise<void> {
+  return apiFetch<void>('/api/auth/me', { method: 'DELETE' });
+}

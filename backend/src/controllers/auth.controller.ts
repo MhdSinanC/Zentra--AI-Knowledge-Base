@@ -55,3 +55,19 @@ export async function me(
 export function logout(_req: Request, res: Response): void {
   res.json({ message: 'Logged out successfully' });
 }
+
+/**
+ * DELETE /api/auth/me
+ */
+export async function deleteMe(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    await authService.deleteUserAccount(req.user!.id);
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+}

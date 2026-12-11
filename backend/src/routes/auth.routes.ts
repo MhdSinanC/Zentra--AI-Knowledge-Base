@@ -24,4 +24,5 @@ const loginSchema = z.object({
 authRouter.post('/register', validateBody(registerSchema), authController.register);
 authRouter.post('/login', validateBody(loginSchema), authController.login);
 authRouter.get('/me', requireAuth, authController.me);
+authRouter.delete('/me', requireAuth, authController.deleteMe);
 authRouter.post('/logout', requireAuth, authController.logout);

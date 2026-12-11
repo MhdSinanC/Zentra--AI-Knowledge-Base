@@ -195,4 +195,79 @@ describe('API integration & security checks', () => {
     assert.equal(res.status, 400);
     assert.equal(res.body.error.code, 'CANNOT_DELETE_DEFAULT_WORKSPACE');
   });
+
+  it('requires authentication for DELETE /api/auth/me (401 UNAUTHORIZED)', async () => {
+    const res = await request(app).delete('/api/auth/me');
+
+    assert.equal(res.status, 401);
+    assert.equal(res.body.error.code, 'UNAUTHORIZED');
+  });
+
+  it('deletes owned workspaces and user account atomically on DELETE /api/auth/me', async () => {
+    const queries: string[] = [];
+    let released = false;
+
+    mock.method(pool, 'connect', async () => ({
+      query: async (sql: string) => {
+        queries.push(sql);
+        if (sql.includes('DELETE FROM users')) {
+          return { rowCount: 1, rows: [] };
+        }
+        return { rowCount: 2, rows: [] };
+      },
+      release: () => {
+        released = true;
+      },
+    }));
+
+    const token = signAccessToken({
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'owner@example.com',
+      name: 'Owner',
+    });
+
+    const res = await request(app)
+      .delete('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.equal(res.status, 204);
+    assert.equal(released, true);
+    assert.equal(queries[0], 'BEGIN');
+    assert.ok(queries[1].includes('DELETE FROM workspaces'));
+    assert.ok(queries[2].includes('DELETE FROM users'));
+    assert.equal(queries[3], 'COMMIT');
+  });
+
+  it('rolls back and returns 404 USER_NOT_FOUND when deleting missing account', async () => {
+    const queries: string[] = [];
+    let released = false;
+
+    mock.method(pool, 'connect', async () => ({
+      query: async (sql: string) => {
+        queries.push(sql);
+        if (sql.includes('DELETE FROM users')) {
+          return { rowCount: 0, rows: [] };
+        }
+        return { rowCount: 0, rows: [] };
+      },
+      release: () => {
+        released = true;
+      },
+    }));
+
+    const token = signAccessToken({
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'missing@example.com',
+      name: 'Missing',
+    });
+
+    const res = await request(app)
+      .delete('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.equal(res.status, 404);
+    assert.equal(res.body.error.code, 'USER_NOT_FOUND');
+    assert.equal(released, true);
+    assert.equal(queries[queries.length - 1], 'ROLLBACK');
+  });
 });

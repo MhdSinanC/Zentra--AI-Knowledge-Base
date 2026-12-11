@@ -105,3 +105,25 @@ export async function getCurrentSession(
   const workspaces = await workspaceRepo.findWorkspacesByUserId(user.id);
   return { user, workspaces };
 }
+
+/**
+ * Permanently deletes a user account and all workspaces owned/created by that user.
+ * Workspace cascades remove all admins, members, documents, chunks, and chats inside them.
+ */
+export async function deleteUserAccount(userId: string): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await userRepo.deleteOwnedWorkspacesByUserId(userId, client);
+    const deleted = await userRepo.deleteUserById(userId, client);
+    if (!deleted) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'Account no longer exists');
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}

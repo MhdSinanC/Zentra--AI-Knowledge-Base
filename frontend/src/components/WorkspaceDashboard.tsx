@@ -29,12 +29,16 @@ export function WorkspaceDashboard() {
     createWorkspace,
     deleteWorkspace,
     logout,
+    deleteAccount,
   } = useAuth();
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [activeTab, setActiveTab] = useState<DashboardTab>('chat');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
   const profileRef = useRef<HTMLDivElement | null>(null);
 
   const [newWorkspaceName, setNewWorkspaceName] = useState('');
@@ -58,7 +62,11 @@ export function WorkspaceDashboard() {
   }, []);
 
   useEffect(() => {
-    if (!profileMenuOpen) return;
+    if (!profileMenuOpen) {
+      setConfirmDeleteAccount(false);
+      setDeleteAccountError(null);
+      return;
+    }
 
     function handleClickOutside(e: MouseEvent) {
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
@@ -290,10 +298,73 @@ export function WorkspaceDashboard() {
                     setProfileMenuOpen(false);
                     void logout();
                   }}
-                  className="mt-2 w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-rose-300 transition hover:bg-rose-500/10"
+                  className="mt-2 w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-200 transition hover:bg-slate-800/80"
                 >
                   Logout
                 </button>
+
+                <div className="mt-2 border-t border-slate-800 pt-2">
+                  {!confirmDeleteAccount ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteAccountError(null);
+                        setConfirmDeleteAccount(true);
+                      }}
+                      className="w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-rose-400 transition hover:bg-rose-500/10"
+                    >
+                      Delete Account
+                    </button>
+                  ) : (
+                    <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5">
+                      <p className="text-[11px] leading-relaxed text-rose-200">
+                        Permanently delete your account, your workspaces, their documents,
+                        and remove all members from them?
+                      </p>
+                      {deleteAccountError && (
+                        <p className="mt-1.5 text-[11px] text-rose-300">
+                          {deleteAccountError}
+                        </p>
+                      )}
+                      <div className="mt-2.5 flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={deletingAccount}
+                          onClick={async () => {
+                            setDeletingAccount(true);
+                            setDeleteAccountError(null);
+                            try {
+                              await deleteAccount();
+                              setProfileMenuOpen(false);
+                            } catch (err) {
+                              setDeleteAccountError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Failed to delete account',
+                              );
+                            } finally {
+                              setDeletingAccount(false);
+                            }
+                          }}
+                          className="flex-1 rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-rose-500 disabled:opacity-50"
+                        >
+                          {deletingAccount ? 'Deleting...' : 'Confirm Delete'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingAccount}
+                          onClick={() => {
+                            setConfirmDeleteAccount(false);
+                            setDeleteAccountError(null);
+                          }}
+                          className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>

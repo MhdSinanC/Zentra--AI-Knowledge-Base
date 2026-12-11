@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  deleteAccountRequest,
   fetchMeRequest,
   loginRequest,
   logoutRequest,
@@ -36,6 +37,7 @@ interface AuthContextValue {
     workspaceName?: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   selectWorkspace: (workspaceId: string) => void;
   createWorkspace: (name: string) => Promise<WorkspaceSummary>;
   deleteWorkspace: (workspaceId: string) => Promise<void>;
@@ -75,6 +77,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [syncWorkspaceSelection],
   );
 
+  const clearSession = useCallback(() => {
+    setStoredToken(null);
+    localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+    setUser(null);
+    setWorkspaces([]);
+    setActiveWorkspaceId(null);
+  }, []);
+
   useEffect(() => {
     const token = getStoredToken();
     if (!token) {
@@ -91,11 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         if (cancelled) return;
-        setStoredToken(null);
-        localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-        setUser(null);
-        setWorkspaces([]);
-        setActiveWorkspaceId(null);
+        clearSession();
       })
       .finally(() => {
         if (!cancelled) {
@@ -106,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [syncWorkspaceSelection]);
+  }, [clearSession, syncWorkspaceSelection]);
 
   const login = useCallback(
     async (input: { email: string; password: string }) => {
@@ -137,13 +143,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Clear local session even if server logout call fails
     } finally {
-      setStoredToken(null);
-      localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-      setUser(null);
-      setWorkspaces([]);
-      setActiveWorkspaceId(null);
+      clearSession();
     }
-  }, []);
+  }, [clearSession]);
+
+  const deleteAccount = useCallback(async () => {
+    await deleteAccountRequest();
+    clearSession();
+  }, [clearSession]);
 
   const selectWorkspace = useCallback((workspaceId: string) => {
     setActiveWorkspaceId(workspaceId);
@@ -188,6 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       register,
       logout,
+      deleteAccount,
       selectWorkspace,
       createWorkspace,
       deleteWorkspace,
@@ -201,6 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       register,
       logout,
+      deleteAccount,
       selectWorkspace,
       createWorkspace,
       deleteWorkspace,
