@@ -27,6 +27,7 @@ export function WorkspaceDashboard() {
     activeWorkspace,
     selectWorkspace,
     createWorkspace,
+    deleteWorkspace,
     logout,
   } = useAuth();
 
@@ -38,6 +39,8 @@ export function WorkspaceDashboard() {
 
   const [newWorkspaceName, setNewWorkspaceName] = useState('');
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
+  const [confirmDeleteWorkspace, setConfirmDeleteWorkspace] = useState(false);
+  const [deletingWorkspace, setDeletingWorkspace] = useState(false);
 
   const [members, setMembers] = useState<WorkspaceMemberInfo[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
@@ -94,6 +97,7 @@ export function WorkspaceDashboard() {
   }, [activeWorkspace]);
 
   useEffect(() => {
+    setConfirmDeleteWorkspace(false);
     void loadMembers();
   }, [loadMembers]);
 
@@ -417,7 +421,7 @@ export function WorkspaceDashboard() {
                   </form>
 
                   {activeWorkspace && (
-                    <div className="mt-6 border-t border-slate-800 pt-4 text-xs text-slate-400 space-y-1">
+                    <div className="mt-6 border-t border-slate-800 pt-4 text-xs text-slate-400 space-y-2">
                       <p>
                         Active slug:{' '}
                         <span className="font-mono text-slate-300">
@@ -430,6 +434,63 @@ export function WorkspaceDashboard() {
                           {activeWorkspace.role}
                         </span>
                       </p>
+
+                      {activeWorkspace.isDefault ? (
+                        <p className="pt-1 text-[11px] text-slate-500">
+                          Default workspace (protected)
+                        </p>
+                      ) : (
+                        activeWorkspace.role === 'owner' &&
+                        workspaces.length > 1 && (
+                          <div className="pt-2">
+                            {confirmDeleteWorkspace ? (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={deletingWorkspace}
+                                  onClick={async () => {
+                                    setDeletingWorkspace(true);
+                                    setError(null);
+                                    try {
+                                      await deleteWorkspace(activeWorkspace.id);
+                                      setConfirmDeleteWorkspace(false);
+                                    } catch (err) {
+                                      setError(
+                                        err instanceof Error
+                                          ? err.message
+                                          : 'Failed to delete workspace',
+                                      );
+                                    } finally {
+                                      setDeletingWorkspace(false);
+                                    }
+                                  }}
+                                  className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-50"
+                                >
+                                  {deletingWorkspace
+                                    ? 'Deleting...'
+                                    : 'Confirm Delete'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingWorkspace}
+                                  onClick={() => setConfirmDeleteWorkspace(false)}
+                                  className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteWorkspace(true)}
+                                className="text-xs font-medium text-rose-400 hover:text-rose-300"
+                              >
+                                Delete Workspace
+                              </button>
+                            )}
+                          </div>
+                        )
+                      )}
                     </div>
                   )}
                 </section>

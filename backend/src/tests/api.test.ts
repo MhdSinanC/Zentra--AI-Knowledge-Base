@@ -154,4 +154,45 @@ describe('API integration & security checks', () => {
     assert.equal(res.status, 403);
     assert.equal(res.body.error.code, 'INSUFFICIENT_ROLE');
   });
+
+  it('prevents non-owners from deleting a workspace (403 INSUFFICIENT_ROLE)', async () => {
+    mock.method(pool, 'query', async () => ({ rows: [{ role: 'admin' }] }));
+
+    const token = signAccessToken({
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'admin@example.com',
+      name: 'Admin',
+    });
+
+    const res = await request(app)
+      .delete('/api/workspaces/22222222-2222-4222-8222-222222222222')
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error.code, 'INSUFFICIENT_ROLE');
+  });
+
+  it('prevents deleting the default signup workspace (400 CANNOT_DELETE_DEFAULT_WORKSPACE)', async () => {
+    let callCount = 0;
+    mock.method(pool, 'query', async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return { rows: [{ role: 'owner' }] };
+      }
+      return { rows: [{ id: '22222222-2222-4222-8222-222222222222', is_default: true }] };
+    });
+
+    const token = signAccessToken({
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'owner@example.com',
+      name: 'Owner',
+    });
+
+    const res = await request(app)
+      .delete('/api/workspaces/22222222-2222-4222-8222-222222222222')
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error.code, 'CANNOT_DELETE_DEFAULT_WORKSPACE');
+  });
 });

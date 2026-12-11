@@ -11,6 +11,7 @@ export interface WorkspaceSummary {
   name: string;
   slug: string;
   role: WorkspaceRole;
+  isDefault: boolean;
   createdAt: string;
 }
 

@@ -29,6 +29,12 @@ workspaceRouter.post(
   workspaceController.createWorkspace,
 );
 
+workspaceRouter.delete(
+  '/:workspaceId',
+  requireWorkspaceRole('owner'),
+  workspaceController.deleteWorkspace,
+);
+
 workspaceRouter.get(
   '/:workspaceId/members',
   requireWorkspaceRole('owner', 'admin', 'member'),

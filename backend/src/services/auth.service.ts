@@ -43,6 +43,7 @@ export async function registerUser(input: {
         name: defaultWorkspaceName,
         slug: createWorkspaceSlug(defaultWorkspaceName),
         ownerId: user.id,
+        isDefault: true,
       },
       client,
     );

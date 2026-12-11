@@ -16,6 +16,7 @@ import {
 import { getStoredToken, setStoredToken } from '../api/client';
 import {
   createWorkspaceRequest,
+  deleteWorkspaceRequest,
   fetchWorkspaces,
 } from '../api/workspaces';
 import type { AuthSessionResponse, AuthUser, WorkspaceSummary } from '../types/auth';
@@ -37,6 +38,7 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   selectWorkspace: (workspaceId: string) => void;
   createWorkspace: (name: string) => Promise<WorkspaceSummary>;
+  deleteWorkspace: (workspaceId: string) => Promise<void>;
   refreshWorkspaces: () => Promise<void>;
 }
 
@@ -163,6 +165,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [selectWorkspace],
   );
 
+  const deleteWorkspace = useCallback(
+    async (workspaceId: string) => {
+      await deleteWorkspaceRequest(workspaceId);
+      const remaining = workspaces.filter((ws) => ws.id !== workspaceId);
+      syncWorkspaceSelection(remaining);
+    },
+    [workspaces, syncWorkspaceSelection],
+  );
+
   const activeWorkspace = useMemo(
     () => workspaces.find((ws) => ws.id === activeWorkspaceId) ?? workspaces[0] ?? null,
     [workspaces, activeWorkspaceId],
@@ -179,6 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       selectWorkspace,
       createWorkspace,
+      deleteWorkspace,
       refreshWorkspaces,
     }),
     [
@@ -191,6 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       selectWorkspace,
       createWorkspace,
+      deleteWorkspace,
       refreshWorkspaces,
     ],
   );

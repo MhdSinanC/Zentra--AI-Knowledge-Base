@@ -151,3 +151,37 @@ export async function removeWorkspaceMember(input: {
 
   await workspaceRepo.deleteMember(input.workspaceId, input.targetUserId);
 }
+
+/**
+ * Deletes a non-default workspace when the owner has more than one workspace.
+ */
+export async function deleteWorkspace(input: {
+  workspaceId: string;
+  actorUserId: string;
+}): Promise<void> {
+  const meta = await workspaceRepo.findWorkspaceMeta(input.workspaceId);
+  if (!meta) {
+    throw new AppError(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found');
+  }
+
+  if (meta.isDefault) {
+    throw new AppError(
+      400,
+      'CANNOT_DELETE_DEFAULT_WORKSPACE',
+      'Your default signup workspace cannot be deleted',
+    );
+  }
+
+  const totalWorkspaces = await workspaceRepo.countUserWorkspaces(
+    input.actorUserId,
+  );
+  if (totalWorkspaces <= 1) {
+    throw new AppError(
+      400,
+      'LAST_WORKSPACE',
+      'You must keep at least one workspace',
+    );
+  }
+
+  await workspaceRepo.deleteWorkspaceById(input.workspaceId);
+}

@@ -14,6 +14,12 @@ export function createWorkspaceRequest(
   });
 }
 
+export function deleteWorkspaceRequest(workspaceId: string): Promise<void> {
+  return apiFetch(`/api/workspaces/${workspaceId}`, {
+    method: 'DELETE',
+  });
+}
+
 export function fetchWorkspaceMembers(
   workspaceId: string,
 ): Promise<{ members: WorkspaceMemberInfo[] }> {

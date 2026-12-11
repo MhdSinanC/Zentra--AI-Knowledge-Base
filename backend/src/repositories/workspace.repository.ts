@@ -7,6 +7,7 @@ interface WorkspaceRow {
   name: string;
   slug: string;
   role: WorkspaceRole;
+  is_default: boolean;
   created_at: Date;
 }
 
@@ -23,7 +24,7 @@ interface MemberRow {
  */
 export async function findWorkspacesByUserId(userId: string): Promise<WorkspaceSummary[]> {
   const result = await pool.query<WorkspaceRow>(
-    `SELECT w.id, w.name, w.slug, wm.role, w.created_at
+    `SELECT w.id, w.name, w.slug, wm.role, w.is_default, w.created_at
      FROM workspaces w
      INNER JOIN workspace_members wm ON wm.workspace_id = w.id
      WHERE wm.user_id = $1
@@ -36,6 +37,7 @@ export async function findWorkspacesByUserId(userId: string): Promise<WorkspaceS
     name: row.name,
     slug: row.slug,
     role: row.role,
+    isDefault: Boolean(row.is_default),
     createdAt: row.created_at.toISOString(),
   }));
 }
@@ -44,19 +46,21 @@ export async function findWorkspacesByUserId(userId: string): Promise<WorkspaceS
  * Creates a workspace and adds its creator as 'owner' inside a transaction.
  */
 export async function insertWorkspaceWithOwner(
-  params: { name: string; slug: string; ownerId: string },
+  params: { name: string; slug: string; ownerId: string; isDefault?: boolean },
   client: PoolClient,
 ): Promise<WorkspaceSummary> {
+  const isDefault = Boolean(params.isDefault);
   const wsResult = await client.query<{
     id: string;
     name: string;
     slug: string;
+    is_default: boolean;
     created_at: Date;
   }>(
-    `INSERT INTO workspaces (name, slug, created_by)
-     VALUES ($1, $2, $3)
-     RETURNING id, name, slug, created_at`,
-    [params.name, params.slug, params.ownerId],
+    `INSERT INTO workspaces (name, slug, created_by, is_default)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id, name, slug, is_default, created_at`,
+    [params.name, params.slug, params.ownerId, isDefault],
   );
 
   const ws = wsResult.rows[0];
@@ -72,6 +76,7 @@ export async function insertWorkspaceWithOwner(
     name: ws.name,
     slug: ws.slug,
     role: 'owner',
+    isDefault: Boolean(ws.is_default),
     createdAt: ws.created_at.toISOString(),
   };
 }
@@ -166,4 +171,36 @@ export async function deleteMember(workspaceId: string, userId: string): Promise
      WHERE workspace_id = $1 AND user_id = $2`,
     [workspaceId, userId],
   );
+}
+
+/**
+ * Fetches workspace metadata needed before deletion checks.
+ */
+export async function findWorkspaceMeta(
+  workspaceId: string,
+): Promise<{ id: string; isDefault: boolean } | null> {
+  const result = await pool.query<{ id: string; is_default: boolean }>(
+    'SELECT id, is_default FROM workspaces WHERE id = $1',
+    [workspaceId],
+  );
+  const row = result.rows[0];
+  return row ? { id: row.id, isDefault: Boolean(row.is_default) } : null;
+}
+
+/**
+ * Counts how many workspaces a user currently belongs to.
+ */
+export async function countUserWorkspaces(userId: string): Promise<number> {
+  const result = await pool.query<{ count: string }>(
+    'SELECT COUNT(*)::text AS count FROM workspace_members WHERE user_id = $1',
+    [userId],
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+/**
+ * Deletes a workspace (cascading to members, documents, chunks, and chats).
+ */
+export async function deleteWorkspaceById(workspaceId: string): Promise<void> {
+  await pool.query('DELETE FROM workspaces WHERE id = $1', [workspaceId]);
 }

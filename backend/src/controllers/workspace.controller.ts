@@ -37,6 +37,25 @@ export async function createWorkspace(
 }
 
 /**
+ * DELETE /api/workspaces/:workspaceId
+ */
+export async function deleteWorkspace(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    await workspaceService.deleteWorkspace({
+      workspaceId: req.workspaceMember!.workspaceId,
+      actorUserId: req.user!.id,
+    });
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * GET /api/workspaces/:workspaceId/members
  */
 export async function listMembers(
